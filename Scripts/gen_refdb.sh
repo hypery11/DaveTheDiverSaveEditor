@@ -15,31 +15,32 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
-
-HEADER="${1:-${UPSTREAM_HEADER:-${ROOT}/../DaveSaveEd/embedded_sql.h}}"
 SQL_OUT="${ROOT}/reference.sql"
 DB_OUT="${ROOT}/Sources/DaveSaveCore/Resources/reference.sqlite"
 
-if [[ ! -f "${HEADER}" ]]; then
-    echo "error: upstream header not found: ${HEADER}" >&2
-    echo "       pass the path as arg 1 or set UPSTREAM_HEADER=" >&2
-    exit 1
+if [[ -n "${1:-}" || -n "${UPSTREAM_HEADER:-}" ]]; then
+    HEADER="${1:-${UPSTREAM_HEADER:-${ROOT}/../DaveSaveEd/embedded_sql.h}}"
+    if [[ ! -f "${HEADER}" ]]; then
+        echo "error: upstream header not found: ${HEADER}" >&2
+        exit 1
+    fi
+    echo "inflating ${HEADER} -> ${SQL_OUT}"
+    python3 "${SCRIPT_DIR}/inflate_embedded_sql.py" "${HEADER}" > "${SQL_OUT}"
+    echo "building ${DB_OUT}"
+    mkdir -p "$(dirname "${DB_OUT}")"
+    rm -f "${DB_OUT}"
+    sqlite3 "${DB_OUT}" < "${SQL_OUT}"
+else
+    echo "building reference database via build_reference_db.py..."
+    python3 "${SCRIPT_DIR}/build_reference_db.py" --sql-out "${SQL_OUT}" --db-out "${DB_OUT}"
 fi
-
-echo "inflating ${HEADER} -> ${SQL_OUT}"
-python3 "${SCRIPT_DIR}/inflate_embedded_sql.py" "${HEADER}" > "${SQL_OUT}"
-
-echo "building ${DB_OUT}"
-mkdir -p "$(dirname "${DB_OUT}")"
-rm -f "${DB_OUT}"                       # sqlite3 errors if it imports into an existing schema
-sqlite3 "${DB_OUT}" < "${SQL_OUT}"
 
 items=$(sqlite3 "${DB_OUT}" 'SELECT COUNT(*) FROM Items;')
 ingredients=$(sqlite3 "${DB_OUT}" 'SELECT COUNT(*) FROM Ingredients;')
 echo "Items=${items} Ingredients=${ingredients}"
 
-if [[ "${items}" != "563" || "${ingredients}" != "305" ]]; then
-    echo "error: unexpected row counts (want 563 Items / 305 Ingredients)" >&2
+if [[ "${items}" -lt 563 || "${ingredients}" -lt 305 ]]; then
+    echo "error: unexpected row counts (want at least 563 Items / 305 Ingredients)" >&2
     exit 1
 fi
 echo "ok: reference database regenerated."

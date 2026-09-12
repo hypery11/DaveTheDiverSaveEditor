@@ -367,7 +367,7 @@ final class SaveEditorModel {
     func inventoryRows() -> [InventoryRow] {
         guard let document, let ref = resolvedReferenceDB() else { return [] }
         return document.inventoryItems().map { slot in
-            InventoryRow(id: slot.itemID, name: ref.itemName(id: slot.itemID) ?? "#\(slot.itemID)", count: slot.count)
+            InventoryRow(id: slot.itemID, name: ref.itemName(id: slot.itemID) ?? String(localized: "item"), count: slot.count)
         }
     }
 

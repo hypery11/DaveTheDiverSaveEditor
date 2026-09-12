@@ -11,7 +11,18 @@ public extension SaveDocument {
     }
 
     /// DLCType -> the installedDLCs id that must be present to keep the ingredient.
-    private static let dlcTypeToID: [Int: Int] = [1: 14252001, 3: 14252201, 5: 14252401]
+    /// DLCType 1: DREDGE (14252001)
+    /// DLCType 2: May / Guilty Gear (14252101)
+    /// DLCType 3: Godzilla (14252201)
+    /// DLCType 4: In the Jungle (14252301)
+    /// DLCType 5: Like a Dragon / Hawaii (14252401)
+    private static let dlcTypeToID: [Int: Int] = [
+        1: 14252001,
+        2: 14252101,
+        3: 14252201,
+        4: 14252301,
+        5: 14252401,
+    ]
 
     /// DLCType 1 is the DREDGE collab "aberration" fish. These are PERISHABLE — the
     /// game does not let them carry over between nights and discards any leftover on
