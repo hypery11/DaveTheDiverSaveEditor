@@ -8,7 +8,19 @@ the part of a release worth reading before you upgrade.
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+
+- **Complete Item & Equipment Catalog**: Added 601 equipment items (weapons, harpoon guns, charms, diving gear) and 48 subequipment items from game data into `reference.sqlite`. Weapons (Basic Underwater Rifle, Triple Axel), harpoon guns (Steel Harpoon Gun, Dragonbite Harpoon Gun), and charms (Dolphin Necklace, Octopus Bracelet) are now fully recognized by their save-side equipment IDs instead of appearing unidentified (`#id #id`).
+- **Official In-Game Localizations**: Integrated official game translations across English, Korean, Simplified Chinese, and Traditional Chinese for 1,236 item and equipment text keys. Item names now display in the user's active language with fallback to English.
+- **Multi-Language Item Search**: The item search in the Advanced section now matches across in-game names in all supported languages, developer keys, and numeric IDs.
+- **In the Jungle & May DLC Support**: Added DLC mappings for DLC 2 (May / Guilty Gear) and DLC 4 (In the Jungle) in `IngredientOps` and `CraftMaterialOps`, enabling recognition and maxing of Jungle crafting materials and ingredients.
+- **Reference Database Generator**: Added `Scripts/build_reference_db.py` to deterministically rebuild `reference.sql` and `reference.sqlite` from game assets.
+
+### Fixed
+
+- Charm equipment IDs (e.g. `3017001`) no longer resolve to raw unappraised pickup keys like `Unidentified LongDash #3017001`; they now resolve to their actual equipped charm names (e.g. `Dolphin Necklace`).
+- Cutscene and DLC items without translations (such as Yoshie memory items `1019500`–`1019506`) now cleanly split CamelCase names (`Memory of Yoshie`) rather than rendering unspaced developer keys or duplicate `#id #id` strings.
+- Inventory rows without a reference database name now fall back to the localized label `item` rather than repeating the slot ID twice (`#id #id`).
 
 ## [1.0.1] — 2026-08-12
 
