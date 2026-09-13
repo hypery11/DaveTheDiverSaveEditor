@@ -23,7 +23,18 @@ public extension SaveDocument {
 
     /// DLCType -> the installedDLCs id required to keep the material (same map the
     /// ingredient logic uses). DLCType 0 is base content and always allowed.
-    private static let craftDLCTypeToID: [Int: Int] = [1: 14252001, 3: 14252201, 5: 14252401]
+    /// DLCType 1: DREDGE (14252001)
+    /// DLCType 2: May / Guilty Gear (14252101)
+    /// DLCType 3: Godzilla (14252201)
+    /// DLCType 4: In the Jungle (14252301)
+    /// DLCType 5: Like a Dragon / Hawaii (14252401)
+    private static let craftDLCTypeToID: [Int: Int] = [
+        1: 14252001,
+        2: 14252101,
+        3: 14252201,
+        4: 14252301,
+        5: 14252401,
+    ]
 
     /// Ensure every craft material (ItemType 6: fish parts, DREDGE research parts / bones)
     /// the player's installed DLCs allow is present in `InventoryItemSlot` at `target`,

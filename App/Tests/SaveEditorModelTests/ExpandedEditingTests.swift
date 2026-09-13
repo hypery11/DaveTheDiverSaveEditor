@@ -187,7 +187,7 @@ import DaveSaveCore
         let model = SaveEditorModel(referenceDB: try ReferenceDB.bundled())
         model.load(data: SaveCodec.encode(json), sourceURL: nil)
         model.addInventoryItem(itemID: 1014980, count: 99)
-        #expect(model.ingredientStatus == "Set Dredge ResearchPart (1014980) → 99.")
+        #expect(model.ingredientStatus == "Set Machine Component (1014980) → 99.")
         #expect(model.hasChanges)
     }
 
@@ -379,5 +379,73 @@ import DaveSaveCore
         #expect(safeties.count == 1)
         let snapshot = try SaveDocument.load(Data(contentsOf: safeties[0]))
         #expect(snapshot.gold == 424242)
+    }
+
+    // MARK: - Ingredient / Food Editing
+
+    @Test func ingredientRowsInStockAndAll() throws {
+        let model = try loadedModel()
+        let inStock = model.ingredientRows(includeAll: false)
+        #expect(inStock.count == 1)
+        #expect(inStock[0].id == 1021006)
+        #expect(inStock[0].count == 10)
+        #expect(inStock[0].branchCount == 2)
+        #expect(inStock[0].name.isEmpty == false)
+
+        let allIngredients = model.ingredientRows(includeAll: true)
+        #expect(allIngredients.count > 100)
+        let ownedInAll = allIngredients.first(where: { $0.id == 1021006 })
+        #expect(ownedInAll?.count == 10)
+        let unownedInAll = allIngredients.first(where: { $0.id != 1021006 })
+        #expect(unownedInAll?.count == 0)
+    }
+
+    @Test func setAndAdjustIngredientCount() throws {
+        let model = try loadedModel()
+        
+        // Exact count edit
+        model.setIngredientCount(id: 1021006, count: 55)
+        #expect(model.ingredientRows(includeAll: false).first(where: { $0.id == 1021006 })?.count == 55)
+        #expect(model.hasChanges)
+        #expect(model.canUndo)
+
+        // Undo
+        model.undo()
+        #expect(model.ingredientRows(includeAll: false).first(where: { $0.id == 1021006 })?.count == 10)
+
+        // Adjust +10
+        model.adjustIngredient(id: 1021006, by: 10)
+        #expect(model.ingredientRows(includeAll: false).first(where: { $0.id == 1021006 })?.count == 20)
+
+        // Maximize
+        model.maximizeIngredient(id: 1021006)
+        let maxCount = model.ingredientRows(includeAll: false).first(where: { $0.id == 1021006 })?.count ?? 0
+        #expect(maxCount >= 66)
+
+        // Add unowned ingredient (1026001 = Soy Sauce)
+        model.setIngredientCount(id: 1026001, count: 42)
+        #expect(model.ingredientRows(includeAll: false).contains(where: { $0.id == 1026001 && $0.count == 42 }))
+    }
+
+    @Test func batchAdjustAndMaximizeIngredients() throws {
+        let model = try loadedModel()
+        let ids: Set<Int> = [1021006, 1026001]
+        
+        model.batchAdjustIngredients(ids: ids, delta: 25)
+        let inStock = model.ingredientRows(includeAll: false)
+        #expect(inStock.first(where: { $0.id == 1021006 })?.count == 35) // 10 + 25
+        #expect(inStock.first(where: { $0.id == 1026001 })?.count == 25) // 0 + 25
+        #expect(model.canUndo)
+
+        model.batchMaximizeIngredients(ids: ids)
+        let inStockMaxed = model.ingredientRows(includeAll: false)
+        #expect(inStockMaxed.first(where: { $0.id == 1021006 })?.count ?? 0 >= 66)
+        #expect(inStockMaxed.first(where: { $0.id == 1026001 })?.count ?? 0 >= 66)
+
+        // Undo unwinds batch in one step
+        model.undo()
+        let inStockAfterUndo = model.ingredientRows(includeAll: false)
+        #expect(inStockAfterUndo.first(where: { $0.id == 1021006 })?.count == 35)
+        #expect(inStockAfterUndo.first(where: { $0.id == 1026001 })?.count == 25)
     }
 }

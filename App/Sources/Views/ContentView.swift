@@ -12,10 +12,13 @@ struct ContentView: View {
     @State private var showingBackups = false
     @State private var confirmLoad: (() -> Void)? = nil
     @State private var itemQuery = ""
+    @State private var ingredientQuery = ""
+    @State private var showAllIngredients = false
+    @State private var isIngredientSelectionMode = false
+    @State private var selectedIngredientIDs: Set<Int> = []
 
-    private enum FocusTarget: Hashable { case itemSearch }
+    private enum FocusTarget: Hashable { case itemSearch, ingredientSearch }
     @FocusState private var focus: FocusTarget?
-
 
     private var filteredItems: [SaveEditorModel.InventoryRow] {
         let all = model.inventoryRows()
@@ -24,6 +27,12 @@ struct ContentView: View {
         return all.filter { $0.name.lowercased().contains(q) || String($0.id).contains(q) }
     }
 
+    private var filteredIngredients: [SaveEditorModel.IngredientRow] {
+        let all = model.ingredientRows(includeAll: showAllIngredients)
+        let q = ingredientQuery.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !q.isEmpty else { return all }
+        return all.filter { $0.name.lowercased().contains(q) || String($0.id).contains(q) }
+    }
 
     var body: some View {
         mainBody
@@ -57,9 +66,109 @@ struct ContentView: View {
                     SectionHeader(category: .economy).plainRow()
                 }
 
-                // Restaurant (bulk fills)
+                // Restaurant (bulk fills + per-ingredient browse)
                 Section {
                     bulkRows(.restaurant)
+
+                    VStack(spacing: Theme.Spacing.xs) {
+                        HStack(spacing: Theme.Spacing.sm) {
+                            Image(systemName: "magnifyingglass").foregroundStyle(Theme.Color.textSecondary)
+                            TextField("Search ingredients by name…", text: $ingredientQuery).textFieldStyle(.plain)
+                                .focused($focus, equals: .ingredientSearch)
+
+                            if !ingredientQuery.isEmpty {
+                                Button {
+                                    ingredientQuery = ""
+                                } label: {
+                                    Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.Color.textSecondary)
+                                }
+                                .buttonStyle(.plain)
+                            }
+
+                            Spacer(minLength: Theme.Spacing.sm)
+
+                            Picker("Scope", selection: $showAllIngredients) {
+                                Text("In Stock (\(model.ingredientRows(includeAll: false).count))").tag(false)
+                                Text("All Ingredients (\(model.ingredientRows(includeAll: true).count))").tag(true)
+                            }
+                            .pickerStyle(.segmented)
+                            .frame(maxWidth: 320)
+
+                            Button(isIngredientSelectionMode ? "Done" : "Select…") {
+                                isIngredientSelectionMode.toggle()
+                                if !isIngredientSelectionMode {
+                                    selectedIngredientIDs.removeAll()
+                                }
+                            }
+                            .buttonStyle(.bordered).controlSize(.small)
+                        }
+
+                        if isIngredientSelectionMode {
+                            HStack(spacing: Theme.Spacing.sm) {
+                                Text("\(selectedIngredientIDs.count) selected")
+                                    .font(.callout.monospacedDigit())
+                                    .foregroundStyle(Theme.Color.textSecondary)
+
+                                Spacer()
+
+                                Button("+10 Selected") {
+                                    model.batchAdjustIngredients(ids: selectedIngredientIDs, delta: 10)
+                                }
+                                .buttonStyle(.bordered).controlSize(.small)
+                                .disabled(selectedIngredientIDs.isEmpty)
+
+                                Button("+50 Selected") {
+                                    model.batchAdjustIngredients(ids: selectedIngredientIDs, delta: 50)
+                                }
+                                .buttonStyle(.bordered).controlSize(.small)
+                                .disabled(selectedIngredientIDs.isEmpty)
+
+                                Button("Max Selected") {
+                                    model.batchMaximizeIngredients(ids: selectedIngredientIDs)
+                                }
+                                .buttonStyle(.bordered).controlSize(.small).tint(Theme.Color.coral)
+                                .disabled(selectedIngredientIDs.isEmpty)
+
+                                Button("Select All") {
+                                    selectedIngredientIDs = Set(filteredIngredients.map(\.id))
+                                }
+                                .buttonStyle(.borderless).controlSize(.small)
+
+                                Button("Clear") {
+                                    selectedIngredientIDs.removeAll()
+                                }
+                                .buttonStyle(.borderless).controlSize(.small)
+                                .disabled(selectedIngredientIDs.isEmpty)
+                            }
+                            .padding(.top, Theme.Spacing.xs)
+                        }
+                    }
+                    .padding(.horizontal, Theme.Spacing.xl).padding(.vertical, Theme.Spacing.sm)
+                    .plainRow()
+
+                    let ingredients = filteredIngredients
+                    if ingredients.isEmpty {
+                        Text(ingredientQuery.isEmpty ? "No ingredients in stock." : "No ingredients match “\(ingredientQuery)”.")
+                            .font(.callout).foregroundStyle(Theme.Color.textSecondary)
+                            .padding(.horizontal, Theme.Spacing.xl).padding(.vertical, Theme.Spacing.sm)
+                            .plainRow()
+                    } else {
+                        ForEach(ingredients) { row in
+                            IngredientItemRow(
+                                model: model,
+                                row: row,
+                                isSelected: selectedIngredientIDs.contains(row.id),
+                                isSelectionMode: isIngredientSelectionMode,
+                                onToggleSelect: {
+                                    if selectedIngredientIDs.contains(row.id) {
+                                        selectedIngredientIDs.remove(row.id)
+                                    } else {
+                                        selectedIngredientIDs.insert(row.id)
+                                    }
+                                }
+                            ).plainRow()
+                        }
+                    }
                 } header: {
                     SectionHeader(category: .restaurant).plainRow()
                 }

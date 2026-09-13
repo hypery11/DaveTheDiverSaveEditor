@@ -246,6 +246,98 @@ struct InventoryItemRow: View {
     }
 }
 
+/// One restaurant ingredient row: name · id · current count · quick +10/+50/Max · inline exact entry.
+struct IngredientItemRow: View {
+    let model: SaveEditorModel
+    let row: SaveEditorModel.IngredientRow
+    let isSelected: Bool
+    let isSelectionMode: Bool
+    let onToggleSelect: () -> Void
+
+    @State private var setText = ""
+
+    var body: some View {
+        HStack(spacing: Theme.Spacing.md) {
+            if isSelectionMode {
+                Button(action: onToggleSelect) {
+                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(isSelected ? Theme.Color.coral : Theme.Color.textSecondary)
+                }
+                .buttonStyle(.plain)
+                .frame(width: Theme.Spacing.iconGutter)
+            } else {
+                Image(systemName: "fork.knife")
+                    .foregroundStyle(Theme.Color.coral.opacity(0.8))
+                    .frame(width: Theme.Spacing.iconGutter)
+                    .accessibilityHidden(true)
+            }
+
+            Text(row.name).foregroundStyle(Theme.Color.textPrimary).lineLimit(1)
+            Text(verbatim: "#\(row.id)")
+                .denseCaption().monospaced()
+                .foregroundStyle(Theme.Color.textSecondary)
+
+            if row.branchCount > 0 {
+                Text(String(localized: "Branch: \(row.branchCount)"))
+                    .denseCaption().monospaced()
+                    .foregroundStyle(Theme.Color.ocean)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 1)
+                    .background(Theme.Color.ocean.opacity(0.12), in: RoundedRectangle(cornerRadius: 4))
+            }
+
+            Spacer(minLength: Theme.Spacing.md)
+
+            Text(row.count, format: .number)
+                .monospacedDigit().foregroundStyle(Theme.Color.textSecondary)
+                .frame(minWidth: 48, alignment: .trailing)
+
+            if !isSelectionMode {
+                Button("+10") {
+                    model.adjustIngredient(id: row.id, by: 10)
+                }
+                .buttonStyle(.bordered).controlSize(.small)
+                .help("Increase by 10")
+
+                Button("+50") {
+                    model.adjustIngredient(id: row.id, by: 50)
+                }
+                .buttonStyle(.bordered).controlSize(.small)
+                .help("Increase by 50")
+
+                Button("Max") {
+                    model.maximizeIngredient(id: row.id)
+                }
+                .buttonStyle(.bordered).controlSize(.small).tint(Theme.Color.coral)
+                .help("Set to tier maximum (\(row.maxRecommended))")
+
+                TextField(text: $setText) { Text("Value") }
+                    .textFieldStyle(.roundedBorder).monospacedDigit().frame(width: 68)
+                    .onSubmit(apply)
+                    .onExitCommand { setText = "" }
+                    .accessibilityLabel("Set \(row.name) count")
+
+                if CountInput.parse(setText) != nil {
+                    Button(action: apply) { Image(systemName: "return") }
+                        .buttonStyle(.bordered).controlSize(.small)
+                        .help("Set \(row.name) count")
+                        .accessibilityLabel("Set \(row.name) count")
+                }
+            }
+        }
+        .padding(.horizontal, Theme.Spacing.xl)
+        .padding(.vertical, Theme.Spacing.sm)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(row.name)
+    }
+
+    private func apply() {
+        guard let count = CountInput.parse(setText) else { return }
+        model.setIngredientCount(id: row.id, count: Int(count))
+        setText = ""
+    }
+}
+
 extension View {
     /// A caption that stays legible in Han and Hangul. Those glyphs carry several times the
     /// stroke count of Latin at the same point size, so 11pt `.caption` — fine for

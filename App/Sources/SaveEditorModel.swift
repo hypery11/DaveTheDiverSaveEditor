@@ -367,8 +367,145 @@ final class SaveEditorModel {
     func inventoryRows() -> [InventoryRow] {
         guard let document, let ref = resolvedReferenceDB() else { return [] }
         return document.inventoryItems().map { slot in
-            InventoryRow(id: slot.itemID, name: ref.itemName(id: slot.itemID) ?? "#\(slot.itemID)", count: slot.count)
+            InventoryRow(id: slot.itemID, name: ref.itemName(id: slot.itemID) ?? String(localized: "item"), count: slot.count)
         }
+    }
+
+    // MARK: - Ingredients / Food
+
+    /// A named ingredient row for the restaurant browse view.
+    struct IngredientRow: Identifiable, Equatable {
+        let id: Int          // ingredientsID (ItemDataID)
+        let name: String
+        let count: Int
+        let branchCount: Int
+        let maxRecommended: Int
+    }
+
+    /// The save's ingredients, name-resolved. When `includeAll` is true, blends in
+    /// unowned reference ingredients with count 0.
+    func ingredientRows(includeAll: Bool = false) -> [IngredientRow] {
+        guard let document, let ref = resolvedReferenceDB() else { return [] }
+        let owned = document.ingredientItems()
+        var ownedMap: [Int: (count: Int, branchCount: Int)] = [:]
+        for slot in owned {
+            ownedMap[slot.id] = (count: slot.count, branchCount: slot.branchCount)
+        }
+
+        if !includeAll {
+            return owned.map { slot in
+                let name = ref.itemName(id: slot.id) ?? String(localized: "ingredient")
+                let maxRec = ref.tierTarget(forIngredientID: slot.id)
+                return IngredientRow(id: slot.id, name: name, count: slot.count, branchCount: slot.branchCount, maxRecommended: maxRec)
+            }
+        }
+
+        let allRef = ref.allIngredients()
+        var seen = Set<Int>()
+        var out: [IngredientRow] = []
+
+        for item in allRef {
+            guard !seen.contains(item.id) else { continue }
+            seen.insert(item.id)
+            let counts = ownedMap[item.id] ?? (count: 0, branchCount: 0)
+            let name = ref.itemName(id: item.id) ?? String(localized: "ingredient")
+            let maxRec = ref.tierTarget(forIngredientID: item.id)
+            out.append(IngredientRow(id: item.id, name: name, count: counts.count, branchCount: counts.branchCount, maxRecommended: maxRec))
+        }
+
+        for slot in owned where !seen.contains(slot.id) {
+            seen.insert(slot.id)
+            let name = ref.itemName(id: slot.id) ?? String(localized: "ingredient")
+            let maxRec = ref.tierTarget(forIngredientID: slot.id)
+            out.append(IngredientRow(id: slot.id, name: name, count: slot.count, branchCount: slot.branchCount, maxRecommended: maxRec))
+        }
+
+        return out.sorted { $0.id < $1.id }
+    }
+
+    /// Set an ingredient's count (and optional branch count), pushing an undo step.
+    func setIngredientCount(id: Int, count: Int, branchCount: Int? = nil) {
+        guard let original = document, let before = currentEditState else { return }
+        var doc = original
+        let ref = resolvedReferenceDB()
+        let pID = ref?.ingredient(for: id)?.parentID
+        guard doc.setIngredient(id: id, count: count, branchCount: branchCount, parentID: pID) else {
+            ingredientStatus = String(localized: "Couldn't set ingredient \(String(id)).")
+            return
+        }
+        redoStack.removeAll()
+        let name = ref?.itemName(id: id) ?? String(localized: "ingredient")
+        undoStack.append(UndoStep(before: before,
+                                  label: name,
+                                  coalesceKey: "ing_\(id)", at: Date()))
+        if undoStack.count > Self.undoLimit { undoStack.removeFirst() }
+        document = doc
+        recordBulk(String(localized: "Set \(name) (\(String(id))) → \(count)."))
+    }
+
+    /// Adjust an ingredient's count by delta (clamped >= 0).
+    func adjustIngredient(id: Int, by delta: Int) {
+        let current = document?.ingredientItems().first(where: { $0.id == id })?.count ?? 0
+        let target = max(0, current + delta)
+        setIngredientCount(id: id, count: target)
+    }
+
+    /// Maximize an ingredient to its recommended tier cap.
+    func maximizeIngredient(id: Int) {
+        let maxCount = resolvedReferenceDB()?.tierTarget(forIngredientID: id) ?? 999
+        setIngredientCount(id: id, count: maxCount)
+    }
+
+    /// Batch adjust multiple ingredients by delta.
+    func batchAdjustIngredients(ids: Set<Int>, delta: Int) {
+        guard !ids.isEmpty, let original = document, let before = currentEditState else { return }
+        var doc = original
+        let ref = resolvedReferenceDB()
+        var changedCount = 0
+        for id in ids {
+            let current = doc.ingredientItems().first(where: { $0.id == id })?.count ?? 0
+            let target = max(0, current + delta)
+            let pID = ref?.ingredient(for: id)?.parentID
+            if doc.setIngredient(id: id, count: target, parentID: pID) {
+                changedCount += 1
+            }
+        }
+        guard changedCount > 0 else { return }
+        redoStack.removeAll()
+        undoStack.append(UndoStep(before: before,
+                                  label: String(localized: "Adjust ingredients"),
+                                  coalesceKey: nil, at: Date()))
+        if undoStack.count > Self.undoLimit { undoStack.removeFirst() }
+        document = doc
+        recordBulk(String(localized: "Adjusted \(changedCount) ingredients by \(delta)."))
+    }
+
+    /// Batch maximize multiple ingredients to their tier caps.
+    func batchMaximizeIngredients(ids: Set<Int>) {
+        guard !ids.isEmpty, let original = document, let before = currentEditState else { return }
+        var doc = original
+        let ref = resolvedReferenceDB()
+        var changedCount = 0
+        for id in ids {
+            let maxCount = ref?.tierTarget(forIngredientID: id) ?? 999
+            let pID = ref?.ingredient(for: id)?.parentID
+            if doc.setIngredient(id: id, count: maxCount, parentID: pID) {
+                changedCount += 1
+            }
+        }
+        guard changedCount > 0 else { return }
+        redoStack.removeAll()
+        undoStack.append(UndoStep(before: before,
+                                  label: String(localized: "Max ingredients"),
+                                  coalesceKey: nil, at: Date()))
+        if undoStack.count > Self.undoLimit { undoStack.removeFirst() }
+        document = doc
+        recordBulk(String(localized: "Maxed \(changedCount) ingredients."))
+    }
+
+    /// Search reference ingredients by name or numeric ID.
+    func searchIngredients(_ query: String) -> [ItemMatch] {
+        resolvedReferenceDB()?.searchIngredients(query) ?? []
     }
 
     /// Search the reference item table by name (for the Advanced item picker).
