@@ -22,6 +22,6 @@ public extension SaveDocument {
     /// tier/DLC/aberration rules. Does nothing if the ingredient is not present.
     /// (Use with care — e.g. perishable aberration fish may still be discarded by the game.)
     mutating func setIngredientCount(id: Int, count: Int) {
-        _ = root.setScalar(at: ["Ingredients", String(id), "count"], lexeme: String(count))
+        setIngredient(id: id, count: count)
     }
 }

@@ -121,6 +121,31 @@ public final class ReferenceDB: @unchecked Sendable {
         return rows
     }
 
+    /// Look up an ingredient row by its ID (`ItemDataID`).
+    public func ingredient(for id: Int) -> IngredientRow? {
+        var stmt: OpaquePointer?
+        let sql = "SELECT I.TID, T.TID, T.MaxCount, T.DLCType FROM Ingredients I JOIN Items T ON I.TID = T.ItemDataID WHERE I.TID = ? LIMIT 1;"
+        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return nil }
+        defer { sqlite3_finalize(stmt) }
+        sqlite3_bind_int64(stmt, 1, Int64(id))
+        guard sqlite3_step(stmt) == SQLITE_ROW else { return nil }
+        return IngredientRow(
+            id: Int(sqlite3_column_int64(stmt, 0)),
+            parentID: Int(sqlite3_column_int64(stmt, 1)),
+            maxCount: Int(sqlite3_column_int64(stmt, 2)),
+            dlcType: Int(sqlite3_column_int64(stmt, 3))
+        )
+    }
+
+    /// Canonical tier target count for an ingredient (`6666`, `666`, `66`), or default `999`.
+    public func tierTarget(forIngredientID id: Int) -> Int {
+        if let max = maxCount(itemDataID: id) {
+            let target = SaveDocument.tierTarget(forMaxCount: max)
+            if target > 0 { return target }
+        }
+        return 999
+    }
+
     /// `SELECT TID, DLCType FROM Items WHERE ItemType = 6` — the craft materials
     /// (fish parts, DREDGE research parts / bones). Unlike raw aberration fish these
     /// are NOT perishable, so they are safe to inject and stock.
@@ -317,6 +342,98 @@ public final class ReferenceDB: @unchecked Sendable {
         var out: [ItemMatch] = []
         var stmt: OpaquePointer?
         guard sqlite3_prepare_v2(db, "SELECT TID, ItemTextID FROM Items WHERE ItemTextID LIKE ? ORDER BY length(ItemTextID), ItemTextID LIMIT ?;", -1, &stmt, nil) == SQLITE_OK else { return out }
+        defer { sqlite3_finalize(stmt) }
+        sqlite3_bind_text(stmt, 1, "%\(q)%", -1, SQLITE_TRANSIENT)
+        sqlite3_bind_int(stmt, 2, Int32(limit))
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            let tid = Int(sqlite3_column_int64(stmt, 0))
+            let name = sqlite3_column_text(stmt, 1).map { Self.prettify(String(cString: $0)) } ?? "#\(tid)"
+            out.append(ItemMatch(id: tid, name: name))
+        }
+        return out
+    }
+
+    /// Search ingredients by name (matching localized strings across all languages, developer text key, or ID).
+    /// Returns the ingredient id (`ItemDataID`) + a readable name, shortest matches first.
+    public func searchIngredients(_ query: String, limit: Int = 60, locale: String? = nil) -> [ItemMatch] {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty else { return [] }
+
+        if hasItemLookup && hasTranslations {
+            var out: [ItemMatch] = []
+            var seenIDs = Set<Int>()
+            let locCol = Self.activeLocaleColumn(for: locale)
+
+            let sql = """
+            SELECT I.TID,
+                   COALESCE(NULLIF(T.\(locCol), ''), NULLIF(T.en, ''), Items.ItemTextID),
+                   Items.ItemTextID
+            FROM Ingredients I
+            JOIN Items ON I.TID = Items.ItemDataID
+            LEFT JOIN Translations T ON Items.ItemTextID = T.TextID
+            WHERE Items.ItemTextID LIKE ?
+               OR T.en LIKE ?
+               OR T.ko LIKE ?
+               OR T.zh_hans LIKE ?
+               OR T.zh_hant LIKE ?
+               OR CAST(I.TID AS TEXT) LIKE ?
+            ORDER BY
+                (CASE WHEN CAST(I.TID AS TEXT) = ? THEN 0
+                      WHEN T.\(locCol) LIKE ? THEN 1
+                      ELSE 2 END),
+                length(COALESCE(NULLIF(T.\(locCol), ''), NULLIF(T.en, ''), Items.ItemTextID)),
+                I.TID
+            LIMIT ?;
+            """
+            var stmt: OpaquePointer?
+            guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return out }
+            defer { sqlite3_finalize(stmt) }
+            let pattern = "%\(q)%"
+            sqlite3_bind_text(stmt, 1, pattern, -1, SQLITE_TRANSIENT)
+            sqlite3_bind_text(stmt, 2, pattern, -1, SQLITE_TRANSIENT)
+            sqlite3_bind_text(stmt, 3, pattern, -1, SQLITE_TRANSIENT)
+            sqlite3_bind_text(stmt, 4, pattern, -1, SQLITE_TRANSIENT)
+            sqlite3_bind_text(stmt, 5, pattern, -1, SQLITE_TRANSIENT)
+            sqlite3_bind_text(stmt, 6, pattern, -1, SQLITE_TRANSIENT)
+            sqlite3_bind_text(stmt, 7, q, -1, SQLITE_TRANSIENT)
+            sqlite3_bind_text(stmt, 8, pattern, -1, SQLITE_TRANSIENT)
+            sqlite3_bind_int(stmt, 9, Int32(limit))
+
+            while sqlite3_step(stmt) == SQLITE_ROW {
+                let tid = Int(sqlite3_column_int64(stmt, 0))
+                guard !seenIDs.contains(tid) else { continue }
+                seenIDs.insert(tid)
+                let name: String
+                if let c = sqlite3_column_text(stmt, 1) {
+                    let s = String(cString: c)
+                    if !s.isEmpty {
+                        if let raw = sqlite3_column_text(stmt, 2), s == String(cString: raw) {
+                            name = Self.prettify(s)
+                        } else {
+                            name = s
+                        }
+                    } else {
+                        name = "#\(tid)"
+                    }
+                } else {
+                    name = "#\(tid)"
+                }
+                out.append(ItemMatch(id: tid, name: name))
+            }
+            return out
+        }
+
+        // Backward compatibility fallback for minimal / legacy test schemas
+        var out: [ItemMatch] = []
+        var stmt: OpaquePointer?
+        let legacySql = """
+        SELECT I.TID, Items.ItemTextID
+        FROM Ingredients I
+        JOIN Items ON I.TID = Items.ItemDataID
+        WHERE Items.ItemTextID LIKE ?
+        LIMIT ?;
+        """
+        guard sqlite3_prepare_v2(db, legacySql, -1, &stmt, nil) == SQLITE_OK else { return out }
         defer { sqlite3_finalize(stmt) }
         sqlite3_bind_text(stmt, 1, "%\(q)%", -1, SQLITE_TRANSIENT)
         sqlite3_bind_int(stmt, 2, Int32(limit))

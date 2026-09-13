@@ -1,9 +1,24 @@
 import Foundation
 
+/// One `Ingredients` entry as seen in the save: ingredientsID, parentID, main restaurant count, branchCount.
+public struct IngredientSlot: Equatable {
+    public let id: Int
+    public let parentID: Int
+    public let count: Int
+    public let branchCount: Int
+
+    public init(id: Int, parentID: Int, count: Int, branchCount: Int = 0) {
+        self.id = id
+        self.parentID = parentID
+        self.count = count
+        self.branchCount = branchCount
+    }
+}
+
 public extension SaveDocument {
     /// Tier map (from SaveGameManager::GetDesiredMaxCountForTier):
     /// MaxCount >= 9999 -> 6666 ; >= 999 -> 666 ; >= 99 -> 66 ; else 0 (skip).
-    private static func tierTarget(forMaxCount maxCount: Int) -> Int {
+    static func tierTarget(forMaxCount maxCount: Int) -> Int {
         if maxCount >= 9999 { return 6666 }
         if maxCount >= 999  { return 666 }
         if maxCount >= 99   { return 66 }
@@ -111,5 +126,59 @@ public extension SaveDocument {
             guard target > 0 else { continue }
             _ = root.setScalar(at: ["Ingredients", key, "branchCount"], lexeme: String(target))
         }
+    }
+
+    /// Enumerate `Ingredients` entries (ingredientsID, parentID, count, branchCount), sorted by id.
+    func ingredientItems() -> [IngredientSlot] {
+        guard case .object(let members)? = root.value(at: ["Ingredients"]) else { return [] }
+        var out: [IngredientSlot] = []
+        for m in members {
+            guard case .scalar(let idl)? = m.value.value(at: ["ingredientsID"]), let id = Int(idl),
+                  case .scalar(let cl)? = m.value.value(at: ["count"]), let c = Int(cl) else { continue }
+            let parentID: Int
+            if case .scalar(let pl)? = m.value.value(at: ["parentID"]), let p = Int(pl) {
+                parentID = p
+            } else {
+                parentID = id
+            }
+            let branchCount: Int
+            if case .scalar(let bcl)? = m.value.value(at: ["branchCount"]), let bc = Int(bcl) {
+                branchCount = bc
+            } else {
+                branchCount = 0
+            }
+            out.append(IngredientSlot(id: id, parentID: parentID, count: c, branchCount: branchCount))
+        }
+        return out.sorted { $0.id < $1.id }
+    }
+
+    /// Set an existing `Ingredients` entry's `count` and optional `branchCount`, or inject
+    /// a new entry if absent (with the full 9-key shape matching the game's schema).
+    /// Returns true if an entry was changed or created.
+    @discardableResult
+    mutating func setIngredient(id: Int, count: Int, branchCount: Int? = nil, parentID: Int? = nil) -> Bool {
+        guard case .object? = root.value(at: ["Ingredients"]) else { return false }
+        let key = String(id)
+        if root.value(at: ["Ingredients", key]) != nil {
+            var ok = root.setScalar(at: ["Ingredients", key, "count"], lexeme: String(count))
+            if let branchCount {
+                ok = root.setScalar(at: ["Ingredients", key, "branchCount"], lexeme: String(branchCount)) || ok
+            }
+            return ok
+        }
+        let pID = parentID ?? id
+        let bc = branchCount ?? 0
+        let entry = OrderedJSON.object([
+            Member(keyLexeme: "\"ingredientsID\"",    value: .scalar(String(id))),
+            Member(keyLexeme: "\"parentID\"",         value: .scalar(String(pID))),
+            Member(keyLexeme: "\"count\"",            value: .scalar(String(count))),
+            Member(keyLexeme: "\"level\"",            value: .scalar("1")),
+            Member(keyLexeme: "\"branchCount\"",      value: .scalar(String(bc))),
+            Member(keyLexeme: "\"isNew\"",            value: .scalar("true")),
+            Member(keyLexeme: "\"placeTagMask\"",     value: .scalar("1")),
+            Member(keyLexeme: "\"lastGainTime\"",     value: .scalar("\"04/01/2025 12:34:56\"")),
+            Member(keyLexeme: "\"lastGainGameTime\"", value: .scalar("\"10/03/2022 08:30:52\"")),
+        ])
+        return root.setMember(at: ["Ingredients"], member: Member(keyLexeme: "\"\(key)\"", value: entry))
     }
 }
