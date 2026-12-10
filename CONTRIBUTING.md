@@ -129,4 +129,9 @@ looked it over. Corrections to an existing language only need one person.
 
 This is a **save editor**: it edits save files while the game is closed. Things that attach to the
 running game — trainers, memory editing, overlays — are out of scope, and so is anything that
-touches the game's own code or assets.
+modifies the game's own code or assets.
+
+Reading the game's data is fine. Building the bundled reference database — item IDs, stack
+limits, each item's official name in every language — from the game's own data tables follows the
+same rule as the terminology above: the game is the authority on what its things are called. What
+stays out is changing the game. Nothing here ever writes to its install.
