@@ -42,6 +42,26 @@ jobs:
       - name: Engine tests
         run: swift test
 
+      # The runner's language is English, so an engine test that quietly depends on the
+      # machine's language passes here and fails on the maintainer's zh-Hant Mac. That is not
+      # hypothetical: a contributed name-lookup suite asserted English item names and failed 16
+      # expectations under zh-Hant while reporting all-green on an English machine. Run the
+      # same suite again with the system language switched, then put it back, since the steps
+      # after this one should see the runner as it was.
+      - name: Engine tests (system language zh-Hant)
+        run: |
+          original=$(defaults read -g AppleLanguages 2>/dev/null || true)
+          defaults write -g AppleLanguages -array zh-Hant-TW
+          status=0
+          swift test || status=$?
+          if [ -n "$original" ]; then
+            defaults write -g AppleLanguages "$original"
+          else
+            defaults delete -g AppleLanguages
+          fi
+          echo "AppleLanguages restored to: $(defaults read -g AppleLanguages 2>/dev/null | tr -d '\n ' || echo unset)"
+          exit $status
+
       - name: Generate Xcode project
         run: |
           brew install xcodegen
