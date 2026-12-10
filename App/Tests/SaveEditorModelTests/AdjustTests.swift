@@ -30,4 +30,17 @@ import DaveSaveCore
         m.adjust(.gold, by: 10)
         #expect(m.hasChanges)
     }
+
+    @Test func addingAboveInt64LimitSaturatesInsteadOfResettingToZero() {
+        let m = loaded()
+        m.setExact(.followerCount, Int64.max - 5)
+        m.adjust(.followerCount, by: 10)
+        #expect(m.value(.followerCount) == Int64.max)
+    }
+
+    @Test func overflowingAdditionStillRespectsCurrencyCap() {
+        let m = loaded()
+        m.adjust(.gold, by: Int64.max)
+        #expect(m.value(.gold) == 999_999_999)
+    }
 }

@@ -38,23 +38,21 @@ public enum SaveGuard {
         Status(gameRunning: isGameRunning(), fileOpen: isFileOpen(saveURL))
     }
 
-    /// True if a Dave the Diver game process is running. Matches a process whose
-    /// executable path is under a Steam `steamapps` directory and mentions "dave"
-    /// (e.g. `…/steamapps/common/Dave the Diver/…/DAVE THE DIVER`). Uses the executable
+    /// True if a Dave the Diver game process is running. Recognizes the game's app
+    /// bundle even when it has been moved outside Steam's library. Uses the executable
     /// path (`ps -o comm`), not arguments, so it never matches the editor's own tools.
     public static func isGameRunning() -> Bool {
         guard let out = run("/bin/ps", ["-axo", "comm="]) else { return false }
         return matchesGameProcess(in: out)
     }
 
-    /// Pure predicate over `ps -o comm=` output: true if any line is a Dave the Diver
-    /// game executable — under a Steam `steamapps` directory and mentioning "dave".
-    /// Matching the executable path (not arguments) is what keeps the editor's own
-    /// tools, whose paths contain neither token, from matching. Exposed for testing.
+    /// Pure predicate over `ps -o comm=` output. Match the game bundle, rather than
+    /// "dave" anywhere in a Steam path (which can also be the user's name).
     static func matchesGameProcess(in psOutput: String) -> Bool {
         psOutput.split(separator: "\n").contains { line in
             let l = line.lowercased()
-            return l.contains("steamapps") && l.contains("dave")
+            return l.contains("/davethediver.app/contents/macos/")
+                || l.contains("/dave the diver.app/contents/macos/")
         }
     }
 

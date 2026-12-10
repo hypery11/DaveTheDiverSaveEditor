@@ -572,7 +572,8 @@ final class SaveEditorModel {
     /// and engine clamps are unchanged. Powers the ±10/±100/±1000 buttons.
     func adjust(_ currency: Currency, by delta: Int64) {
         guard let current = value(currency) else { return }
-        let next = max(0, current &+ delta)   // overflow-safe; setter re-clamps the top
+        let (sum, overflow) = current.addingReportingOverflow(delta)
+        let next = overflow ? (delta > 0 ? Int64.max : 0) : max(0, sum)
         apply(currency, next)
     }
 
