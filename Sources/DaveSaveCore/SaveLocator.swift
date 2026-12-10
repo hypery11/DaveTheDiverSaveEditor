@@ -74,6 +74,9 @@ public enum SaveLocator {
     }
 
     static func isSaveFileName(_ name: String) -> Bool {
+        // Manual slots also have non-game-data companions. They share the m_ prefix
+        // but do not contain the editable game data and cannot be decoded as a save.
+        guard !name.hasSuffix("_PZ.sav"), !name.hasSuffix("_UO.sav") else { return false }
         let isAutosave = name.hasPrefix("GameSave") && name.hasSuffix("_GD.sav")
         let isManual = name.hasPrefix("m_") && name.hasSuffix(".sav")
         return isAutosave || isManual

@@ -51,5 +51,16 @@ import Testing
         #expect(!SaveGuard.matchesGameProcess(in: "/Volumes/OWC/dave-the-diver-save-editor/.build/arm64-apple-macosx/debug/dtdcli"))
         // A different Steam game — steamapps but not "dave".
         #expect(!SaveGuard.matchesGameProcess(in: "/Users/x/Library/.../steamapps/common/Hades/Hades.app/Contents/MacOS/Hades"))
+        #expect(!SaveGuard.matchesGameProcess(in: "/Applications/DaveTheDiverSaveEditor.app/Contents/MacOS/DaveTheDiverSaveEditor"))
+        #expect(!SaveGuard.matchesGameProcess(in: "/Users/dave/steamapps/common/Hades/Hades.app/Contents/MacOS/Hades"))
+    }
+
+    @Test(arguments: [
+        "/Applications/DaveTheDiver.app/Contents/MacOS/DAVE THE DIVER",
+        "/Applications/DaveTheDiver.app/Contents/MacOS/load",
+        "/Volumes/Games/Dave the Diver.app/Contents/MacOS/DAVE THE DIVER",
+    ])
+    func matchesGameBundleOutsideSteam(_ path: String) {
+        #expect(SaveGuard.matchesGameProcess(in: "/sbin/launchd\n\(path)\n/usr/bin/ssh"))
     }
 }

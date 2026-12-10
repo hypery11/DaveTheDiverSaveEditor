@@ -22,7 +22,8 @@ public enum BackupStore {
     }
 
     /// Copy `original` into its per-save subfolder as `<stem>_yyyyMMdd_HHmmss.sav`
-    /// (en_US_POSIX, local time). Overwrites a same-second collision. Returns the backup URL.
+    /// (en_US_POSIX, local time). Adds a numeric suffix on collision, preserving earlier
+    /// backups even when several writes happen in the same second. Returns the backup URL.
     @discardableResult
     public static func backup(original: URL, bundleID: String, now: Date = Date(), home: URL? = nil) throws -> URL {
         try writeBackup(bytes: nil, copyingFrom: original, forSave: original, bundleID: bundleID, now: now, home: home)
@@ -62,17 +63,23 @@ public enum BackupStore {
 
         let stem = saveURL.deletingPathExtension().lastPathComponent
         let timestamp = timestampFormatter().string(from: now)
-        let destination = dir.appendingPathComponent("\(stem)_\(timestamp).sav", isDirectory: false)
-
-        if fileManager.fileExists(atPath: destination.path) {
-            try fileManager.removeItem(at: destination)
+        var collision = 0
+        while true {
+            let suffix = collision == 0 ? "" : "_\(collision)"
+            let destination = dir.appendingPathComponent("\(stem)_\(timestamp)\(suffix).sav", isDirectory: false)
+            do {
+                if let bytes {
+                    try bytes.write(to: destination, options: .withoutOverwriting)
+                } else if let source {
+                    try fileManager.copyItem(at: source, to: destination)
+                }
+                return destination
+            } catch let error as CocoaError where error.code == .fileWriteFileExists {
+                // Both copyItem and withoutOverwriting refuse an existing destination,
+                // so a collision can never delete a previous recovery point.
+                collision += 1
+            }
         }
-        if let bytes {
-            try bytes.write(to: destination)
-        } else if let source {
-            try fileManager.copyItem(at: source, to: destination)
-        }
-        return destination
     }
 
     /// Stable, filesystem-safe token for the save's containing folder (FNV-1a hash → hex).

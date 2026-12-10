@@ -87,6 +87,21 @@ struct SaveLocatorTests {
         #expect(candidate?.directoryURL.lastPathComponent == "SteamSData")
     }
 
+    @Test func ignoresManualCompanionFilesEvenWhenTheyAreNewer() throws {
+        let home = uniqueHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let dir = SaveLocator.candidateRoots(home: home)[2].appendingPathComponent("123456789")
+        let gameData = try writeFile(dir.appendingPathComponent("m_GameSave_00_GD.sav"),
+                                    modified: Date(timeIntervalSince1970: 1_000))
+        for name in ["m_GameSave_00_PZ.sav", "m_GameSave_00_UO.sav",
+                     "GameSave_00_PZ.sav", "GameSave_00_UO.sav"] {
+            try writeFile(dir.appendingPathComponent(name), modified: Date(timeIntervalSince1970: 5_000))
+        }
+
+        #expect(SaveLocator.allSaves(home: home).map(\.fileURL) == [gameData])
+        #expect(SaveLocator.newestSave(home: home)?.fileURL == gameData)
+    }
+
     @Test func newestSaveFindsRealInstallIfPresent() {
         let home = FileManager.default.homeDirectoryForCurrentUser
         let realRoot = home.appendingPathComponent(

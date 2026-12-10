@@ -109,6 +109,27 @@ struct BackupStoreTests {
         #expect(try Data(contentsOf: url) == bytes)
     }
 
+    @Test func sameSecondBackupsPreserveEveryVersion() throws {
+        let home = uniqueHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let saveURL = home.appendingPathComponent("save/GameSave0_GD.sav")
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+
+        try writeFile(saveURL, Data("original".utf8))
+        let first = try BackupStore.backup(original: saveURL, bundleID: bundleID, now: now, home: home)
+        try writeFile(saveURL, Data("edited".utf8))
+        let second = try BackupStore.backup(original: saveURL, bundleID: bundleID, now: now, home: home)
+        let third = try BackupStore.backupData(Data("unsaved".utf8), forSaveNamed: saveURL,
+                                              bundleID: bundleID, now: now, home: home)
+
+        #expect(Set([first, second, third]).count == 3)
+        #expect(try Data(contentsOf: first) == Data("original".utf8))
+        #expect(try Data(contentsOf: second) == Data("edited".utf8))
+        #expect(try Data(contentsOf: third) == Data("unsaved".utf8))
+        #expect(Set(BackupStore.listBackups(for: saveURL, bundleID: bundleID, home: home))
+                == Set([first, second, third]))
+    }
+
     @Test func writeAtomicallyWritesThenOverwrites() throws {
         let home = uniqueHome()
         defer { try? FileManager.default.removeItem(at: home) }
