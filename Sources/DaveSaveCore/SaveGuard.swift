@@ -46,13 +46,16 @@ public enum SaveGuard {
         return matchesGameProcess(in: out)
     }
 
-    /// Pure predicate over `ps -o comm=` output. Match the game bundle, rather than
-    /// "dave" anywhere in a Steam path (which can also be the user's name).
+    /// Pure predicate over `ps -o comm=` output. Matches the game's app bundle wherever it
+    /// lives, or anything running from its Steam install folder (so a renamed bundle still
+    /// counts). Never "dave" on its own: that can be the user's name, and then every Steam
+    /// game would block writes.
     static func matchesGameProcess(in psOutput: String) -> Bool {
         psOutput.split(separator: "\n").contains { line in
             let l = line.lowercased()
             return l.contains("/davethediver.app/contents/macos/")
                 || l.contains("/dave the diver.app/contents/macos/")
+                || l.contains("/steamapps/common/dave the diver/")
         }
     }
 

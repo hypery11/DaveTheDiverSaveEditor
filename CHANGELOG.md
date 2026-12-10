@@ -8,7 +8,26 @@ the part of a release worth reading before you upgrade.
 
 ## [Unreleased]
 
-Nothing yet.
+No save-format change: nothing here alters the bytes written to a save. These fixes change
+which file gets opened, when a write is allowed, and what a backup keeps.
+
+### Fixed
+
+- **Opening the latest save could pick a file that isn't a save.** A manual slot sits next to
+  companion files (`m_…_PZ.sav`, `m_…_UO.sav`) and `_o` previous copies. Those aren't game data,
+  so when one was the newest file, ⌘L tried to open it and failed to decode. Discovery now
+  offers only the game-data file, the same rule autosaves already followed.
+- **Writes were blocked for anyone named Dave.** The is-the-game-running check matched any
+  process with both "steamapps" and "dave" in its path, so if your macOS username was dave,
+  having any Steam game open blocked writing. It now matches the game's own app bundle, or anything
+  running from its Steam install folder.
+- **Two writes in the same second kept only one backup.** The second backup overwrote the
+  first, and the first could be the only copy of the original. A collision now gets a numeric
+  suffix, and every backup shows up in Restore.
+- The ± buttons wrapped around near the 64-bit limit and reset the value to 0. They now stop
+  at the cap.
+
+Found and fixed by [@giabao1001](https://github.com/giabao1001) in their fork.
 
 ## [1.0.1] — 2026-08-12
 
