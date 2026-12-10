@@ -32,7 +32,7 @@ public enum SaveLocator {
     }
 
     /// For each existing root, scan the root itself plus every immediate all-ASCII-digit
-    /// subfolder; match `GameSave*_GD.sav` / `m_*.sav`; return EVERY matching file
+    /// subfolder; match `GameSave*_GD.sav` / `m_*.sav` (minus `_PZ`/`_UO`/`_o` companions); return EVERY matching file
     /// (with the directory it was found in), sorted newest `contentModificationDate`
     /// first. Powers the save-slot picker.
     public static func allSaves(fileManager: FileManager = .default, home: URL? = nil) -> [SaveCandidate] {
@@ -74,9 +74,11 @@ public enum SaveLocator {
     }
 
     static func isSaveFileName(_ name: String) -> Bool {
-        // Manual slots also have non-game-data companions. They share the m_ prefix
-        // but do not contain the editable game data and cannot be decoded as a save.
-        guard !name.hasSuffix("_PZ.sav"), !name.hasSuffix("_UO.sav") else { return false }
+        // A slot is a set of files: `_GD` (the game data we edit), `_PZ` and `_UO` (companions
+        // that are not game data and don't decode), plus an `_o` previous copy of each. The
+        // autosave rule only ever accepts `_GD.sav`; manual slots share the `m_` prefix with
+        // their companions, so turn those away explicitly.
+        for companion in ["_PZ.sav", "_UO.sav", "_o.sav"] where name.hasSuffix(companion) { return false }
         let isAutosave = name.hasPrefix("GameSave") && name.hasSuffix("_GD.sav")
         let isManual = name.hasPrefix("m_") && name.hasSuffix(".sav")
         return isAutosave || isManual

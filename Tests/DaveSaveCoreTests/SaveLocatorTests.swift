@@ -102,6 +102,24 @@ struct SaveLocatorTests {
         #expect(SaveLocator.newestSave(home: home)?.fileURL == gameData)
     }
 
+    // The game also keeps an `_o` copy of each file in a slot (seen in a real SteamSData folder:
+    // GameSave_00_GD_o.sav / _PZ_o.sav / _UO_o.sav). The autosave rule already skips them by
+    // requiring a `_GD.sav` suffix; manual slots must skip them too, or a newer companion copy
+    // becomes "the latest save" and fails to decode.
+    @Test func ignoresManualPreviousCopiesEvenWhenTheyAreNewer() throws {
+        let home = uniqueHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let dir = SaveLocator.candidateRoots(home: home)[2].appendingPathComponent("123456789")
+        let gameData = try writeFile(dir.appendingPathComponent("m_GameSave_00_GD.sav"),
+                                    modified: Date(timeIntervalSince1970: 1_000))
+        for name in ["m_GameSave_00_GD_o.sav", "m_GameSave_00_PZ_o.sav", "m_GameSave_00_UO_o.sav"] {
+            try writeFile(dir.appendingPathComponent(name), modified: Date(timeIntervalSince1970: 5_000))
+        }
+
+        #expect(SaveLocator.allSaves(home: home).map(\.fileURL) == [gameData])
+        #expect(SaveLocator.newestSave(home: home)?.fileURL == gameData)
+    }
+
     @Test func newestSaveFindsRealInstallIfPresent() {
         let home = FileManager.default.homeDirectoryForCurrentUser
         let realRoot = home.appendingPathComponent(

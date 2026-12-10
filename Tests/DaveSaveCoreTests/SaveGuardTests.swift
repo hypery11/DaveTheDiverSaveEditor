@@ -63,4 +63,14 @@ import Testing
     func matchesGameBundleOutsideSteam(_ path: String) {
         #expect(SaveGuard.matchesGameProcess(in: "/sbin/launchd\n\(path)\n/usr/bin/ssh"))
     }
+
+    // Anything running from the game's own Steam install folder is the game, whatever its
+    // bundle is called — so a renamed bundle still blocks the write. The folder name is
+    // matched whole, so a user called "dave" running another Steam game still doesn't match.
+    @Test func matchesAnythingInTheGamesSteamInstallFolder() {
+        #expect(SaveGuard.matchesGameProcess(in:
+            "/Volumes/Games/SteamLibrary/steamapps/common/Dave the Diver/DaveTheDiver_Mac.app/Contents/MacOS/DaveTheDiver"))
+        #expect(!SaveGuard.matchesGameProcess(in:
+            "/Users/dave/Library/Application Support/Steam/steamapps/common/Hades/Hades.app/Contents/MacOS/Hades"))
+    }
 }
