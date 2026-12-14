@@ -109,8 +109,12 @@ jobs:
         with:
           subject-path: ${{ steps.pkg.outputs.dmg }}
 
+      # Pinned to a commit rather than @v2. This is the one action here from outside GitHub,
+      # and it runs with contents: write. A tag can be moved to different code at any time;
+      # a commit hash can't. The commit is the one v2 pointed to on 2026-12-14 (v2.6.2). To
+      # update, look up the new tag's commit and change the hash and the comment together.
       - name: Publish release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           files: ${{ steps.pkg.outputs.dmg }}
           generate_release_notes: true
